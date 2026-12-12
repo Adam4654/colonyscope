@@ -1,0 +1,30 @@
+# Quick dataset: goal is to train both models in 2-3 hours total (estimate on an RTX 3060 Laptop 6GB).
+# Only two differences from data.yaml: output goes to datasets/quick/, and train/val plates are capped per species.
+# The test set is kept complete (half of official val), so quick and full test scores are directly comparable.
+
+paths:
+  agar_dataset: data/AGAR/dataset
+  agar_lists: data/AGAR/training_lists
+  splits_csv: datasets/quick/splits.csv
+  yolo_dir: datasets/quick/yolo
+  crops_dir: datasets/quick/crops
+  reports_dir: runs/data_reports
+
+classes: [B.subtilis, C.albicans, E.coli, P.aeruginosa, S.aureus]
+
+split:
+  subset: lower_resolution
+  test_fraction_of_val: 0.5
+  max_images: 0
+  seed: 42
+  max_train_per_class: 250   # at most 250 train plates per species -> ~1070 (B.subtilis only has 68, all kept)
+  max_val_per_class: 60      # at most 60 val plates per species -> ~250 (val runs every epoch, fewer saves time)
+
+yolo:
+  max_side: 1536
+  single_class: true
+
+crops:
+  size: 128
+  pad: 0.3
+  max_per_image: 40

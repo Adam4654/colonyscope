@@ -1,0 +1,33 @@
+# Cross-condition test: evaluate the lower-resolution-trained models directly on the higher_resolution subset (no training).
+# Only its val/test part is needed, so train keeps just 1 plate per class (almost none), saving time and disk.
+# Usage:
+#   python scripts/prepare_data.py --config configs/data_test_higher_resolution.yaml split
+#   python scripts/prepare_data.py --config configs/data_test_higher_resolution.yaml yolo
+#   python scripts/prepare_data.py --config configs/data_test_higher_resolution.yaml crops
+#   python scripts/evaluate.py counter --weights <lowres model> --data-config configs/data_test_higher_resolution.yaml --conf <threshold picked on lowres val> --tag higher_resolution
+paths:
+  agar_dataset: data/AGAR/dataset
+  agar_lists: data/AGAR/training_lists
+  splits_csv: datasets/test_higher_resolution/splits.csv
+  yolo_dir: datasets/test_higher_resolution/yolo
+  crops_dir: datasets/test_higher_resolution/crops
+  reports_dir: runs/data_reports
+
+classes: [B.subtilis, C.albicans, E.coli, P.aeruginosa, S.aureus]
+
+split:
+  subset: higher_resolution
+  test_fraction_of_val: 0.5
+  max_images: 0
+  seed: 42
+  max_train_per_class: 1     # no training, keep 1 plate as a placeholder
+  max_val_per_class: 0      # 0 = no limit
+
+yolo:
+  max_side: 1536
+  single_class: true
+
+crops:
+  size: 128
+  pad: 0.3
+  max_per_image: 40

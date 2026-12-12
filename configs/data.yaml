@@ -1,0 +1,28 @@
+# All data settings live here; no paths are hard-coded in the code.
+# Relative paths start from the project root (ABEye_Test).
+
+paths:
+  agar_dataset: data/AGAR/dataset          # raw images + one json per image (read-only)
+  agar_lists: data/AGAR/training_lists     # official train/val lists
+  splits_csv: datasets/splits.csv          # split result
+  yolo_dir: datasets/yolo                  # detection format
+  crops_dir: datasets/crops                # classifier crops
+  reports_dir: runs/data_reports           # statistics charts and visualizations
+
+# Class order matters: output i of the classifier corresponds to class i here.
+classes: [B.subtilis, C.albicans, E.coli, P.aeruginosa, S.aureus]
+
+split:
+  subset: lower_resolution   # lower_resolution / higher_resolution / vague
+  test_fraction_of_val: 0.5  # the official release only has train/val; this fraction of official val becomes test
+  max_images: 0              # >0: use only this many images, to get the pipeline running first; 0 = all
+  seed: 42
+
+yolo:
+  max_side: 1536             # resize the long side of images to this many pixels (originals are up to 4000)
+  single_class: true         # true: every colony is "colony" (for counting); false: one class per species
+
+crops:
+  size: 128                  # crop side length
+  pad: 0.3                   # extra margin around the box, as a fraction
+  max_per_image: 40          # max colonies taken per plate

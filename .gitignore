@@ -221,3 +221,25 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+# --- ABEye project ---
+# raw and generated data are large: keep out of git
+data/
+datasets/**
+!datasets/**/
+!datasets/**/.gitkeep
+# training logs and weights
+runs/*
+!runs/.gitkeep
+# final model files (large)
+models/*.pt
+models/*.onnx
+models/*.engine
+# environment and IDE
+.venv/
+.idea/
+__pycache__/
+*.pyc
+
+# local secrets and downloaded weights
+downlaod_agar.py
+/*.pt

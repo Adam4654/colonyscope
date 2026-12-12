@@ -1,0 +1,19 @@
+# Counting model, quick version: ~1070 training images, at most 60 epochs, target 1.5-2 hours (time of epoch 1 x 60 = expected total)
+data_yaml: datasets/quick/yolo/data.yaml   # generated with --config configs/data_quick.yaml
+model: yolo11n.pt      # pretrained weights. n is the smallest and fastest; with >= 12 GB VRAM try yolo11s.pt
+epochs: 60
+imgsz: 1280            # input resolution. Colonies in the lower-resolution subset are only ~18 px (after resizing to 1536),
+                       # ~15 px at 1280; going lower is not recommended, small colonies will be missed
+batch: -1              # -1 = auto, uses ~60% of VRAM; on out-of-memory set a small number, e.g. 4
+workers: 4             # if it hangs or throws multiprocessing errors on Windows, set to 0
+patience: 15           # stop early if val does not improve for 15 epochs
+max_det: 1000          # max boxes kept per image. Default is 300, which truncates crowded plates
+device: 0              # 0 = first GPU; cpu = use CPU (very slow, only for testing the pipeline)
+project: runs/counter  # training results go to runs/counter/<name>/
+name: yolo11n_quick
+# Augmentation: a flipped or rotated Petri dish is still a valid Petri dish
+augment:
+  fliplr: 0.5
+  flipud: 0.5
+  degrees: 0.0
+  mosaic: 1.0
