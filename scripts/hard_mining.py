@@ -52,18 +52,22 @@ def cmd_mine(args, data_cfg):
     from abeye.data.hard_mining import draw_errors, mine
 
     conf = _conf(args)
-    print(f"Running inference on the training set (confidence threshold {conf}) ...")
-    df, details = mine(_abs(args.weights), data_cfg["paths"]["yolo_dir"], "train", args.imgsz, conf,
+    # Mining for training must use the train split. --split val/test is only for measuring
+    # box-level precision/recall; never feed test images back into training.
+    split = args.split
+    print(f"Running inference on the {split} split (confidence threshold {conf}) ...")
+    df, details = mine(_abs(args.weights), data_cfg["paths"]["yolo_dir"], split, args.imgsz, conf,
                        iou_thr=args.iou)
     # The ranking decides "who is a hard example":
     #   errors        = FN + FP, includes localization errors (box off but count right)
     #   abs_count_err = |predicted count - true count|, only whether the count is right, matching the final goal (counting)
     df = df.sort_values([args.rank_by, "errors"], ascending=False).reset_index(drop=True)
     OUT.mkdir(parents=True, exist_ok=True)
-    df.to_csv(OUT / "train_mining.csv", index=False)
+    df.to_csv(OUT / f"{split}_mining.csv", index=False)
 
     tot = df[["TP", "FP", "FN", "loc", "miss", "false"]].sum()
-    print(f"\nTraining set, {len(df)} images (match IoU >= {args.iou}): TP {tot.TP}, FP {tot.FP}, FN {tot.FN}")
+    print(f"\nSplit '{split}', {len(df)} images (match IoU >= {args.iou}): TP {tot.TP}, FP {tot.FP}, FN {tot.FN}")
+    print(f"  Box precision {tot.TP / max(tot.TP + tot.FP, 1):.4f}, box recall {tot.TP / max(tot.TP + tot.FN, 1):.4f}")
     print(f"  Localization errors among them (same colony, box misaligned, counted as 1 FN + 1 FP): {tot['loc']} pairs")
     print(f"  Excluding localization errors: real misses {tot.miss}, real false detections {tot.false}")
     print(f"Images with 0 errors: {(df['errors'] == 0).mean() * 100:.1f}%; images with exactly the right count: {(df['abs_count_err'] == 0).mean() * 100:.1f}%")
@@ -76,7 +80,7 @@ def cmd_mine(args, data_cfg):
     print("\nMean errors per image by main species:")
     print(m.groupby("main_class")[["miss", "false", "loc", "abs_count_err"]].mean().round(2).to_string())
 
-    vis = OUT / "worst"
+    vis = OUT / ("worst" if split == "train" else f"worst_{split}")
     shutil.rmtree(vis, ignore_errors=True)  # clear the images drawn last time
     vis.mkdir()
     for _, r in df.head(args.vis).iterrows():
@@ -145,6 +149,8 @@ def main():
     m.add_argument("--iou", type=float, default=0.5, help="a prediction and an annotation are the same colony only if IoU >= this value")
     m.add_argument("--rank-by", default="abs_count_err", choices=["abs_count_err", "errors"],
                    help="select hard examples by count error or by FN+FP")
+    m.add_argument("--split", default="train", choices=["train", "val", "test"],
+                   help="train for mining; val/test only to measure box precision/recall")
     b = sub.add_parser("build")
     b.add_argument("--top", type=float, default=0.2, help="fraction of images with the most errors to treat as hard examples")
     b.add_argument("--repeat", type=int, default=3, help="how many times each hard example appears in the new training set")
