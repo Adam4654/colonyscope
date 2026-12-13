@@ -1,0 +1,19 @@
+# Counting model trained on mixed imaging conditions (overnight run).
+# ~3150 training plates, 80 epochs: about 3 min per epoch on an RTX 3060 Laptop -> ~4 h (time of epoch 1 x 80 = expected total)
+data_yaml: datasets/mixed/yolo/data.yaml   # generated with --config configs/data_mixed.yaml
+model: yolo11n.pt      # start from COCO weights (not from the lowres model), so the comparison with the quick run is clean
+epochs: 80
+imgsz: 1280
+batch: -1              # -1 = auto (picked 2 on 6 GB)
+workers: 4             # if it hangs or throws multiprocessing errors on Windows, set to 0
+patience: 20           # stop early if val does not improve for 20 epochs
+max_det: 1000
+device: 0
+project: runs/counter
+name: yolo11n_mixed
+augment:
+  fliplr: 0.5
+  flipud: 0.5
+  degrees: 0.0
+  mosaic: 1.0
+  hsv_v: 0.5           # stronger brightness jitter (default 0.4): imaging conditions differ mostly in lighting

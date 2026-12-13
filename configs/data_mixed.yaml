@@ -1,0 +1,37 @@
+# Mixed-condition dataset: lower-resolution + higher-resolution (bright, dark) + vague, to attack the domain shift.
+# Each subset is split on its own with the same seed, so every test set is identical to the single-subset ones
+# (data_quick.yaml, data_test_higher_resolution.yaml, data_test_vague.yaml): before/after results are directly comparable.
+# Train/val are capped per subset and species to fit an overnight run (~8 h) on an RTX 3060 Laptop 6GB.
+
+paths:
+  agar_dataset: data/AGAR/dataset
+  agar_lists: data/AGAR/training_lists
+  splits_csv: datasets/mixed/splits.csv
+  yolo_dir: datasets/mixed/yolo
+  crops_dir: datasets/mixed/crops
+  reports_dir: runs/data_reports
+
+classes: [B.subtilis, C.albicans, E.coli, P.aeruginosa, S.aureus]
+
+split:
+  subset: [lower_resolution, higher_resolution, vague]
+  test_fraction_of_val: 0.5
+  max_images: 0
+  seed: 42
+  max_train_per_class:       # plates per species; 0 or missing = keep all
+    lower_resolution: 250    # same ~1070 plates as the quick run
+    higher_resolution: 300   # ~1450 plates
+    vague: 0                 # small subset (~640 plates), keep all
+  max_val_per_class:
+    lower_resolution: 60
+    higher_resolution: 40
+    vague: 0
+
+yolo:
+  max_side: 1536
+  single_class: true
+
+crops:
+  size: 128
+  pad: 0.3
+  max_per_image: 40

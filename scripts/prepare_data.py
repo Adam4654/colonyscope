@@ -43,12 +43,25 @@ def cmd_vis(cfg, args):
         print("Saved", p)
 
 
+def _per_subset(value, subset):
+    """A cap can be one number for every subset, or a dict {subset: number} (missing subset = no cap)."""
+    return value.get(subset, 0) if isinstance(value, dict) else (value or 0)
+
+
 def cmd_split(cfg, args):
     from abeye.data.splits import make_splits
     c = cfg["split"]
-    df = make_splits(cfg["paths"]["agar_dataset"], cfg["paths"]["agar_lists"], c["subset"],
-                     c["test_fraction_of_val"], c["max_images"], c["seed"],
-                     c.get("max_train_per_class", 0), c.get("max_val_per_class", 0))
+    # subset can be one name or a list (mixed training). Each subset is split on its own with the same
+    # seed, so its test set is identical to the one produced by a single-subset config.
+    subsets = c["subset"] if isinstance(c["subset"], list) else [c["subset"]]
+    parts = [make_splits(cfg["paths"]["agar_dataset"], cfg["paths"]["agar_lists"], sub,
+                         c["test_fraction_of_val"], c["max_images"], c["seed"],
+                         _per_subset(c.get("max_train_per_class", 0), sub),
+                         _per_subset(c.get("max_val_per_class", 0), sub))
+             for sub in subsets]
+    df = pd.concat(parts, ignore_index=True)
+    if len(subsets) > 1:
+        print(df.pivot_table(index="background", columns="split", values="stem", aggfunc="count", fill_value=0), "\n")
     out = cfg["paths"]["splits_csv"]
     out.parent.mkdir(parents=True, exist_ok=True)
     df.to_csv(out, index=False)

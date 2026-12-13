@@ -1,0 +1,13 @@
+# Classifier trained on colony crops from mixed imaging conditions (overnight run).
+crops_dir: datasets/mixed/crops   # generated with --config configs/data_mixed.yaml
+arch: resnet18
+pretrained: true
+size: 128
+epochs: 15
+batch: 128
+lr: 0.001
+weight_decay: 0.0001
+workers: 4
+amp: true
+project: runs/classifier
+name: resnet18_mixed

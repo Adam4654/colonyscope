@@ -4,8 +4,10 @@ Bacterial colony **counting** and **species classification** on Petri dish photo
 AGAR dataset, with a deployment path PyTorch -> ONNX -> TensorRT.
 
 The main result is not the in-domain score. A model that counts with a mean error of about half a colony on its own
-imaging setup **fails completely on a different camera and lighting setup** (see [Core problems](#core-problems)).
-The work here is about measuring that honestly and finding where the real difficulties are.
+imaging setup **fails completely on a different camera and lighting setup** (count MAE 0.6 -> 20-47).
+Retraining on all imaging setups fixes this: count MAE **1.01** and classifier accuracy **98.5 %** over all four setups
+(see [section 7](#7-fix-training-on-mixed-imaging-conditions)). The work here is about measuring that honestly and finding
+where the real difficulties are (see [Core problems](#core-problems)).
 
 ---
 
@@ -192,16 +194,68 @@ Vague classifier (2,171 colonies):
 The main failure is *E. coli* -> *P. aeruginosa* (512 of 566 *E. coli* colonies), the same pair that is the top confusion
 in-domain: blur removes the fine texture that separates these two species. *S. aureus* survives blur well.
 
+## 7. Fix: training on mixed imaging conditions
+
+Both models were retrained from their pretrained weights on a mix of all four imaging setups
+(`configs/data_mixed.yaml`, `scripts/overnight_mixed.ps1`, one unattended overnight run):
+
+| Mixed training set | Train plates | Val plates |
+|---|---:|---:|
+| lower-resolution (same plates as the quick run) | 1,068 | 253 |
+| higher-resolution bright / dark (max 300 per species) | 227 / 1,274 | 29 / 171 |
+| vague (all) | 643 | 107 |
+| **total** | **3,212** | **560** |
+
+Each subset is split on its own with the same seed, so the **test sets are exactly the ones used above** (1,534 plates,
+verified plate by plate). Counter: YOLO11n from COCO weights, 80 epochs (321 min, batch 1), stronger brightness augmentation
+(`hsv_v 0.5`); val mAP50 0.964, mAP50-95 0.652. Classifier: ResNet18 from ImageNet weights, 15 epochs (13 min).
+The count threshold was re-picked on the **mixed val** set and came out at 0.30 again.
+
+Before / after on the same test set (old = quick lower-resolution models, threshold 0.30):
+
+| Test set | Plates | Count MAE old -> new | Exact count old -> new | Bias new | Classifier acc. old -> new |
+|---|---:|---:|---:|---:|---:|
+| lower-resolution | 553 | 0.62 -> 0.66 | 67.1 % -> 68.7 % | -0.20 | 98.7 % -> 98.6 % |
+| bright | 128 | 46.54 -> **1.77** | 3.1 % -> 52.3 % | +0.32 | 24.4 % -> **97.5 %** |
+| dark | 746 | 31.26 -> **1.20** | 0.4 % -> 60.3 % | +0.32 | 25.1 % -> **98.6 %** |
+| vague | 107 | 23.45 -> **0.57** | 0.0 % -> 66.4 % | +0.07 | 72.7 % -> **98.6 %** |
+| **all** | **1,534** | **20.94 -> 1.01** | 24.6 % -> 63.1 % | +0.12 | **53.2 % -> 98.5 %** |
+
+Plate-vote accuracy (1,161 single-species plates): 48.7 % -> **99.1 %**. New counter by density: 1-10 colonies MAE 0.17,
+11-50 MAE 1.05, 51-150 MAE 2.53, >150 MAE 9.22 (old: 227).
+
+The lower-resolution baseline here (0.62) is re-measured under exactly the same conditions as the new model. It differs from
+section 5 (0.53) because the conversion now drops boxes whose label is not one of the five species (this removed 1-7
+"colonies" from 22 test plates).
+
+New classifier on the mixed test set (28,255 colonies):
+
+| Species | Precision | Recall | Specificity | F1 | Support |
+|---|---:|---:|---:|---:|---:|
+| *B. subtilis* | 0.979 | 0.994 | 0.998 | 0.987 | 2,524 |
+| *C. albicans* | 0.989 | 0.998 | 0.997 | 0.993 | 5,322 |
+| *E. coli* | 0.985 | 0.981 | 0.995 | 0.983 | 7,519 |
+| *P. aeruginosa* | 0.969 | 0.971 | 0.992 | 0.970 | 5,662 |
+| *S. aureus* | 0.997 | 0.988 | 0.999 | 0.992 | 7,228 |
+
+Remaining main confusions: *E. coli* <-> *P. aeruginosa* (136 + 113) and *S. aureus* -> *C. albicans* (59).
+
+**What this shows.** The architecture was never the problem; the training data was. One model covering all four setups
+costs almost nothing on the original setup (MAE 0.62 -> 0.66). **What it does not show:** every test setup was also seen in
+training. How the model handles a setup it has *never* seen (a new camera in the lab) is still open; the next experiment is
+leave-one-setup-out (e.g. train without vague, test on vague).
+
 ## Core problems
 
 1. **Domain shift is the dominant risk.** In-domain MAE 0.53 becomes MAE 33.6 on the higher-resolution setup and 23.5 on
-   the vague setup (the detector misses about 96 % of colonies in both). Classifier accuracy drops from 98.7 % to 24.8 % and
+   the vague setup (the detector misses more than 96 % of the colonies in both). Classifier accuracy drops from 98.7 % to 24.8 % and
    72.3 %. The classifier degrades more gracefully than the detector, because it is given correctly placed crops; in the real
    pipeline it would receive almost no crops at all. Checked that this is not a pipeline bug: the annotations are drawn correctly on the
    resized images, and zooming the input 2-3x still gives a max confidence below 0.4. The look of the plates is simply
    different (dark grey background with white colonies vs. backlit beige medium with soft brown colonies, some only 4-15 px).
    Larger inference size does not help (1536 px: same numbers). **A good in-domain score says nothing about a new camera,
    lighting or medium.** Training data must cover the production imaging setup, and every new setup needs a held-out test.
+   Retraining on all four setups brought the overall count MAE from 20.9 to 1.01 (section 7).
 2. **Loose, square annotation boxes.** 89 % of AGAR boxes are square, and often one fixed size per plate (plate 13018:
    40 of 44 boxes are exactly 29 x 29 px). The detector predicts tighter boxes (median width ratio pred / GT 0.83). For
    small colonies the IoU falls below 0.5 (about 0.42), so one correctly found colony becomes an FN + FP pair. Box-level
@@ -211,7 +265,9 @@ in-domain: blur removes the fine texture that separates these two species. *S. a
 4. **Rare class.** *B. subtilis* has only 68 training plates and the worst counting error (MAE 2.07). The test only has 14
    plates, so this number is itself uncertain.
 5. **Label noise.** Some boxes lie partly or completely outside the image (clipped or dropped during conversion), and some
-   plates' `colonies_number` does not match their number of boxes. About 4,500 plates are "uncountable" and excluded.
+   plates' `colonies_number` does not match their number of boxes. Some boxes carry a label that is not a species
+   (e.g. `Defect`): with single-class conversion they were silently counted as colonies (1-7 per plate on 22 lower-resolution
+   test plates) until the conversion filtered them. About 4,500 plates are "uncountable" and excluded.
 6. **No empty plates in training.** The official lists contain only countable plates with colonies, so the model never
    learned "nothing here". In practice this did **not** cause false alarms in-domain: 0.02 false colonies per held-out
    empty plate. The errors are dominated by misses (250 real misses vs. 129 real false detections on test).
@@ -248,6 +304,9 @@ python scripts/evaluate.py classifier --weights runs/classifier/resnet18_quick/b
 python scripts/evaluate.py counter --weights runs/counter/yolo11n_quick/weights/best.pt \
        --data-config configs/data_test_higher_resolution.yaml --conf 0.3 --tag highres
 
+# overnight: mixed-condition data, both models, before/after evaluation (Windows PowerShell)
+powershell -ExecutionPolicy Bypass -File scripts/overnight_mixed.ps1
+
 # export and serve
 python scripts/export.py onnx --counter runs/counter/yolo11n_quick/weights/best.pt --classifier runs/classifier/resnet18_quick/best.pt
 python scripts/export.py trt
@@ -279,7 +338,8 @@ tests/        backend agreement check (PyTorch vs ONNX vs TensorRT)
 - [x] Cross-condition test on vague
 - [ ] Hard-example fine-tuning (oversampled hard plates + empty-plate negatives) and before / after comparison
 - [ ] ONNX / TensorRT backend agreement on the deployment GPU
-- [ ] Training on mixed imaging setups to address the domain shift
+- [x] Training on mixed imaging setups to address the domain shift (count MAE 20.9 -> 1.01, classifier 53.2 % -> 98.5 %)
+- [ ] Leave-one-setup-out test (generalization to an imaging setup never seen in training)
 
 ## License
 
